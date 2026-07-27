@@ -17,13 +17,19 @@
 
 ## Core capabilities
 
-| Core capability | Description |
+| Feature | Description |
 | --- | --- |
-| **Efficient storage** | Compresses world chunks with ZSTD to reduce save size while retaining the vanilla `.mca` layout |
-| **Network optimization** | Compresses chunk and network data to reduce bandwidth and loading waits |
-| **Chunk cache** | Reuses locally loaded chunks to avoid repeated downloads |
-| **Beyond-view render** | In multiplayer, fills terrain beyond server view distance from the local cache for rendering only |
-| **Lighting optimization** | Recomputes lighting when needed and reuses cached lighting data to avoid repeated work |
+| **Efficient storage** | Higher-ratio world chunk compression for smaller saves; keeps vanilla Region (`.mca`) layout |
+| **Network compression** | More efficient compression for chunks and packets — less bandwidth and wait time |
+| **Chunk cache** | Loaded chunks are kept locally; revisiting an area prefers the cache instead of full downloads |
+| **Section delta** | On cache mismatch, fetch only changed sections (`sectionDelta`) instead of the whole chunk |
+| **Beyond-view render** | When client RD exceeds server view distance (multiplayer), fill the outer ring from local cache (render-only; no out-of-range server requests) |
+| **World export** | `/hassiumc export` writes the local cache as a vanilla Anvil singleplayer world |
+| **Light stripping** | Server can omit light data; the client recomputes lighting locally to save more bandwidth |
+| **Light cache** | Light data is cached after first recompute; cache hits apply pre-computed lighting directly, skipping expensive recomputation |
+| **Smooth loading** | Caps main-thread work during join and view expansion to reduce hitch spikes |
+| **Client-friendly** | Clients without the mod can connect by default; install on both sides for full compression and cache benefits |
+| **Traffic metrics** | `/hassium stats` (server) and `/hassiumc stats` (client) to inspect compression and cache results |
 
 Feature details: [Features](Features-en).
 
