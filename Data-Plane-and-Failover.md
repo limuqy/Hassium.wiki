@@ -4,10 +4,9 @@
 
 > **English**: [Data-Plane-and-Failover-en](Data-Plane-and-Failover-en) · 中文
 
-高级网络特性：UDP/KCP 数据面 + TCP 控制 failover。**默认关闭**，主打有运维能力的服主。启用前请先跑 6 个 smoke marker。
+高级网络特性：UDP/KCP 数据面 + TCP 控制 failover。默认配置仅适合本机开发；公网服启用前请配置可达端点并跑 6 个 smoke marker。
 
-> ⚠️ 该特性的生产 env 配置仍在迁移过程中，目前由 `DataPlanePoCConfig` 临时驱动；启用前请确认你已具备 Nginx / 公网防火墙 / NAT 规则的运维能力。
-
+> ⚠️ 此功能要求公网 UDP 防火墙、NAT 与 TCP 重连候选配置正确。Nginx `stream` 仅可代理 TCP 主控；UDP 数据流始终直连客户端与服务器。
 ---
 
 ## 拓扑总览
@@ -72,22 +71,24 @@ Master TCP `channelInactive` → `ControlReconnectOrchestrator.onPrimaryDisconne
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
-| `network.dataPlane.enabled` | `false` | 数据面总开关（默认关；1.20.1 Fabric PoC 阶段 true） |
-| `network.dataPlane.controlStallMs` | `6000` | Master TCP 卡顿多久触发 `FailoverRequest` |
-| `network.dataPlane.failoverPermitTtlMs` | `30000` | 服务端 `FailoverPermit` 有效期 |
-| `network.dataPlane.udpEndpoints` | （待 toml 化） | 候选列表，每项 `host`、`port`、`weight`、可选 `priority` |
+| `network.dataPlane.enabled` | `true` | 数据面与控制恢复总开关；关闭后不启动 UDP listener、不广告端点、不处理 failover |
+| `network.dataPlane.controlStallMs` | `6000` | Master TCP 静默多久后可触发 `FailoverRequest` |
+| `network.dataPlane.failoverExpiryMs` | `30000` | 服务端 `FailoverPermit` 有效期 |
+| `network.dataPlane.recoveryWindowMs` | `60000` | 客户端候选重连窗口 |
+| `network.controlReachableEndpoints` | 空列表 | TCP 控制候选；每项为 `host`、`port`、`priority`，最多 4 项 |
+| `network.dataPlane.udpListeners` | 本机 listener | UDP listener；每项为 `bindHost`、`bindPort`、`weight`、`reachableEndpoints`，后者每项为 `host`、`port`、`priority`，最多 8 项 |
 
-> `udpEndpoints` 目前通过 S2C tail 下发；正式落地到 `hassium.toml` 后才能在文件里手改。
+`bindHost` 只用于服务器本机监听，`reachableEndpoints` 才下发给客户端。默认 `0.0.0.0:25565` -> `127.0.0.1:25565` 仅用于本机开发；公网部署必须填写客户端可达地址，且不得将 wildcard 或内网 bind 地址写为可达端点。
 
 ---
 
 ## 运维须知
 
-1. 每个公网 `udpEndpoints` 端点需要公网 UDP 防火墙/NAT 规则放行
-2. 10 秒 UDP `lease` 仅用于 drain in-flight data；login 完成前不产生新玩家数据
-3. `controlStallMs` 要求服务端 issue `FailoverPermit`；客户端不会因 latency 单独创建第二条 master Play 连接
-4. TCP 控制 endpoints 与 UDP endpoints 分开列表，公网端口可能不同
-5. Nginx `stream` 反代可承载 TCP 主控 + UDP 直连 failover（见下方 smoke harness）
+1. 每个公网 `reachableEndpoints` 地址需要公网 UDP 防火墙/NAT 规则放行。
+2. TCP 控制候选在 `network.controlReachableEndpoints`；UDP listener 与可达端点在 `network.dataPlane.udpListeners`。两者是独立列表，公网端口可以不同。
+3. 10 秒 UDP `lease` 仅用于 drain in-flight data；login 完成前不产生新玩家数据。
+4. `controlStallMs` 仅在 UDP session 健康、服务端签发 `FailoverPermit` 时允许切换；客户端不会因 latency 单独创建第二条 master Play 连接。
+5. Nginx `stream` 反代仅承载 TCP 主控，UDP failover 保持客户端与服务器直连。
 
 ---
 

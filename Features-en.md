@@ -87,7 +87,7 @@ Hassium is a single client + server suite that optimizes Minecraft from three an
 - **Topology**: Control plane (Master TCP, vanilla login + Play) + data plane (UDP/KCP, multiple weighted endpoints)
 - **Triggers**: Hard disconnect immediately launches the next candidate; on a 6s master stall with UDP healthy, the server issues a `FailoverPermit` and the client connects to the next candidate
 - **Recovery retention**: Disk cache, `CacheSaveQueue`, `HassiumTaskExecutor`, and dirty flags are all preserved to accept the next candidate session
-- **Config**: `network.dataPlane.controlStallMs` (default `6000`), `failoverPermitTtlMs` (default `30000`)
+- **Config**: `network.dataPlane.controlStallMs` (default `6000`), `network.dataPlane.failoverExpiryMs` (default `30000`), `network.dataPlane.recoveryWindowMs` (default `60000`)
 - **Deep dive**: [Data-Plane-and-Failover](Data-Plane-and-Failover-en)
 
 ---
@@ -95,7 +95,7 @@ Hassium is a single client + server suite that optimizes Minecraft from three an
 ## Weighted routing
 
 - **Goal**: Multiple UDP/KCP endpoints share chunk bulk traffic by `weight` (weighted round-robin)
-- **Config**: Each endpoint under `network.dataPlane.udpEndpoints` carries a `weight`
+- **Config**: Each `network.dataPlane.udpListeners` item configures `weight` and client-reachable `reachableEndpoints`
 - **Deep dive**: [Data-Plane-and-Failover](Data-Plane-and-Failover-en)
 
 ---

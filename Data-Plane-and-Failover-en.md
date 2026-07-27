@@ -4,10 +4,9 @@
 
 > **简体中文**: [Data-Plane-and-Failover](Data-Plane-and-Failover) · English
 
-Advanced networking: UDP/KCP data plane + TCP control failover. **Disabled by default**, intended for server operators with ops capability. Run the six smoke markers before enabling.
+Advanced networking: UDP/KCP data plane + TCP control failover. The default configuration is for local development only; configure reachable endpoints and run the six smoke markers before public deployment.
 
-> ⚠️ Production env config for this feature is still being migrated; it is currently driven by `DataPlanePoCConfig` as a stopgap. Before enabling, make sure you can operate Nginx / public-firewall / NAT rules.
-
+> ⚠️ This feature requires correct public UDP firewall, NAT, and TCP reconnect-candidate configuration. Nginx `stream` can proxy only the TCP master; UDP traffic always remains direct between client and server.
 ---
 
 ## Topology
@@ -72,22 +71,24 @@ The data plane supports multiple UDP endpoints sharing chunk bulk traffic by `we
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `network.dataPlane.enabled` | `false` | Data-plane master switch (default off; true during 1.20.1 Fabric PoC) |
-| `network.dataPlane.controlStallMs` | `6000` | Stalled-master duration before the client sends `FailoverRequest` |
-| `network.dataPlane.failoverPermitTtlMs` | `30000` | Validity window for the server-issued `FailoverPermit` |
-| `network.dataPlane.udpEndpoints` | (pending toml) | Candidate list; each item has `host`, `port`, `weight`, optional `priority` |
+| `network.dataPlane.enabled` | `true` | Master switch for data plane and control recovery; off means no UDP listener, endpoint advertisement, or failover handling |
+| `network.dataPlane.controlStallMs` | `6000` | Master-TCP silence before a `FailoverRequest` may be made |
+| `network.dataPlane.failoverExpiryMs` | `30000` | Validity window for the server-issued `FailoverPermit` |
+| `network.dataPlane.recoveryWindowMs` | `60000` | Client reconnect-candidate window |
+| `network.controlReachableEndpoints` | empty list | TCP control candidates; each item has `host`, `port`, `priority`, up to 4 entries |
+| `network.dataPlane.udpListeners` | local listener | UDP listeners; each item has `bindHost`, `bindPort`, `weight`, `reachableEndpoints`; each reachable endpoint has `host`, `port`, `priority`, up to 8 entries |
 
-> `udpEndpoints` is currently delivered via the S2C tail; it cannot be hand-edited in `hassium.toml` until the production migration lands.
+`bindHost` is only a server-local bind address; only `reachableEndpoints` are delivered to clients. The default `0.0.0.0:25565` -> `127.0.0.1:25565` is for local development only. Public deployments must use client-reachable addresses and must not advertise wildcard or internal bind addresses.
 
 ---
 
 ## Operations checklist
 
-1. Each public `udpEndpoints` endpoint needs a public-UDP firewall/NAT rule
-2. The 10-second UDP `lease` only drains in-flight data; no new player data is produced before login completes
-3. `controlStallMs` requires the server to issue `FailoverPermit`; the client does not open a second master Play connection based on latency alone
-4. TCP control endpoints and UDP endpoints are separate lists; their public ports may differ
-5. Nginx `stream` reverse proxy can carry TCP master + UDP-direct failover (see the smoke harness below)
+1. Every public `reachableEndpoints` address needs a public-UDP firewall/NAT rule.
+2. TCP control candidates live in `network.controlReachableEndpoints`; UDP listeners and reachable endpoints live in `network.dataPlane.udpListeners`. They are separate lists and may use different public ports.
+3. The 10-second UDP `lease` only drains in-flight data; no new player data is produced before login completes.
+4. `controlStallMs` only permits switching with a healthy UDP session and a server-issued `FailoverPermit`; the client does not open a second master Play connection based on latency alone.
+5. Nginx `stream` reverse-proxies only the TCP master; UDP failover stays direct between client and server.
 
 ---
 

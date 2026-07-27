@@ -87,7 +87,7 @@ Hassium 用一套客户端 + 服务端配合，从存档体积、网络带宽、
 - **拓扑**：控制面（Master TCP，原版 login + Play）+ 数据面（UDP/KCP，多端点加权）
 - **触发**：硬断连立即切下一候选；Master stall 6s + UDP 健康时服务端下发 `FailoverPermit`，客户端连接下一端点
 - **恢复期保留**：磁盘缓存、`CacheSaveQueue`、`HassiumTaskExecutor` 与 dirty 标志全保留以承接下一候选会话
-- **配置**：`network.dataPlane.controlStallMs`（默认 `6000`）、`failoverPermitTtlMs`（默认 `30000`）
+- **配置**：`network.dataPlane.controlStallMs`（默认 `6000`）、`network.dataPlane.failoverExpiryMs`（默认 `30000`）、`network.dataPlane.recoveryWindowMs`（默认 `60000`）
 - **专文**：[Data-Plane-and-Failover](Data-Plane-and-Failover)
 
 ---
@@ -95,7 +95,7 @@ Hassium 用一套客户端 + 服务端配合，从存档体积、网络带宽、
 ## 加权分流
 
 - **目标**：多 UDP/KCP endpoint 按 weight 加权轮询承载区块 bulk
-- **配置**：每 endpoint 在 `network.dataPlane.udpEndpoints` 配置 `weight`
+- **配置**：每个 `network.dataPlane.udpListeners` 项配置 `weight` 与客户端可达的 `reachableEndpoints`
 - **专文**：[Data-Plane-and-Failover](Data-Plane-and-Failover)
 
 ---
