@@ -9,7 +9,7 @@ Hassium 启动时在 `config/hassium/` 自动生成两份 TOML：
 | 文件 | 适用端 | 主要内容 |
 | --- | --- | --- |
 | `hassium-client.toml` | 仅物理客户端 | 客户端缓存、超视渲染、客户端网络应用 |
-| `hassium-server.toml` | 客户端与专用服 | 存储压缩、服务端网络、兼容、调试 |
+| `hassium-common.toml` | 客户端与专用服 | 存储压缩、共享网络、兼容、调试 |
 
 游戏内编辑入口：
 
@@ -57,18 +57,15 @@ Hassium 启动时在 `config/hassium/` 自动生成两份 TOML：
 | `network.enablePacketAggregation` | 默认开 | 包聚合；第三方通道被拦截异常时关掉 |
 | `network.compressionBlacklist` | 空 | 包 ID 列表，命中的包不进压缩/聚合 |
 
-### 数据面（高级）
+### 数据面（高级，默认关）
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
-| `network.dataPlane.enabled` | `true` | UDP/KCP 数据面与 TCP 主控恢复总开关；关闭后不启动 UDP listener、不广告端点、不处理 failover |
-| `network.dataPlane.controlStallMs` | `6000` | TCP 主控静默多久后允许申请 `FailoverRequest`（ms） |
-| `network.dataPlane.failoverExpiryMs` | `30000` | 服务端 `FailoverPermit` 有效期（ms） |
-| `network.dataPlane.recoveryWindowMs` | `60000` | 客户端串行尝试 TCP 重连候选的窗口（ms） |
-| `network.controlReachableEndpoints` | 空列表 | TCP 主控重连候选；每项为 `host`、`port`、`priority`，最多 4 项 |
-| `network.dataPlane.udpListeners` | 本机 listener | UDP listener 列表；每项为 `bindHost`、`bindPort`、`weight`、`reachableEndpoints`，后者每项为 `host`、`port`、`priority`，最多 8 项 |
+| `network.dataPlane.enabled` | `false` | UDP/KCP 数据面与 TCP 主控热切/加权分流（默认关闭；启用前请配置可达端点并依次确认 6 个自检标记） |
+| `network.dataPlane.controlStallMs` | `6000` | TCP 主控卡顿多久后客户端触发 `FailoverRequest` |
+| `network.dataPlane.failoverPermitTtlMs` | `30000` | 服务端下发 `FailoverPermit` 有效期 |
 
-默认 listener 绑定 `0.0.0.0:25565`，却只向客户端广告 `127.0.0.1:25565`，仅适合本机开发。公网服必须把每个 `reachableEndpoints` 改为客户端可达的公网地址并放行 UDP 端口；`bindHost` 绝不下发给客户端，不能将 `0.0.0.0`、`::` 或内网 bind 地址写入可达端点。详见 [Data-Plane-and-Failover](Data-Plane-and-Failover)。
+详见 [Data-Plane-and-Failover](Data-Plane-and-Failover)。
 
 ### 兼容与调试
 

@@ -9,7 +9,7 @@ Hassium generates two TOML files under `config/hassium/` on startup:
 | File | Side | Contents |
 | --- | --- | --- |
 | `hassium-client.toml` | Physical client only | Client cache, beyond-view render, client-side network |
-| `hassium-server.toml` | Client and dedicated server | Storage compression, server network, compat, debug |
+| `hassium-common.toml` | Client and dedicated server | Storage compression, shared network, compat, debug |
 
 In-game config screen entry points:
 
@@ -57,18 +57,15 @@ In-game config screen entry points:
 | `network.enablePacketAggregation` | on by default | Packet aggregation; turn off if a third-party channel misbehaves |
 | `network.compressionBlacklist` | empty | Packet ID list; matched packets bypass compression/aggregation |
 
-### Data plane (advanced)
+### Data plane (advanced, off by default)
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `network.dataPlane.enabled` | `true` | Master switch for UDP/KCP data plane and TCP control recovery; off means no UDP listener, endpoint advertisement, or failover handling |
-| `network.dataPlane.controlStallMs` | `6000` | TCP-master silence before a `FailoverRequest` may be made (ms) |
-| `network.dataPlane.failoverExpiryMs` | `30000` | Validity window for the server-issued `FailoverPermit` (ms) |
-| `network.dataPlane.recoveryWindowMs` | `60000` | Window in which the client serially tries TCP reconnect candidates (ms) |
-| `network.controlReachableEndpoints` | empty list | TCP-master reconnect candidates; each item has `host`, `port`, `priority`, up to 4 entries |
-| `network.dataPlane.udpListeners` | local listener | UDP listener list; each item has `bindHost`, `bindPort`, `weight`, `reachableEndpoints`; each reachable endpoint has `host`, `port`, `priority`, up to 8 entries |
+| `network.dataPlane.enabled` | `false` | UDP/KCP data plane, control failover, and weighted routing (off by default; configure reachable endpoints and verify the six self-check markers in order before enabling) |
+| `network.dataPlane.controlStallMs` | `6000` | Stalled-master duration before the client sends `FailoverRequest` |
+| `network.dataPlane.failoverPermitTtlMs` | `30000` | Validity window for the server-issued `FailoverPermit` |
 
-The default listener binds `0.0.0.0:25565` but advertises only `127.0.0.1:25565`, so it is for local development only. On a public server, replace every `reachableEndpoints` entry with a publicly reachable address and open the UDP port. `bindHost` is never sent to clients; do not put `0.0.0.0`, `::`, or an internal bind address in a reachable endpoint. See [Data-Plane-and-Failover](Data-Plane-and-Failover-en).
+See [Data-Plane-and-Failover](Data-Plane-and-Failover-en).
 
 ### Compat & debug
 
