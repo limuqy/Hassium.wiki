@@ -22,7 +22,7 @@
 
 | 端 | 配置文件 |
 | --- | --- |
-| 客户端 | `config/hassium/hassium-client.toml` 与 `config/hassium/hassium-server.toml` |
+| 客户端 | `config/hassium/hassium-client.toml` |
 | 专用服务器 | `config/hassium/hassium-server.toml` |
 
 ## 前置依赖

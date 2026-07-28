@@ -22,7 +22,7 @@ Download the JAR matching the Minecraft version and loader from [GitHub Releases
 
 | Side | Configuration files |
 | --- | --- |
-| Client | `config/hassium/hassium-client.toml` and `config/hassium/hassium-server.toml` |
+| Client | `config/hassium/hassium-client.toml` |
 | Dedicated server | `config/hassium/hassium-server.toml` |
 
 ## Required dependencies
