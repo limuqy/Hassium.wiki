@@ -2,9 +2,9 @@
 
 ---
 
-> **简体中文**: [Commands](Commands) · English
+> **English**: [Commands](Commands) · English
 
-Hassium exposes two command groups:
+Hassium provides two command sets:
 
 - Server: `/hassium ...` (requires OP 2)
 - Client: `/hassiumc ...` (client only, no permission required)
@@ -13,29 +13,30 @@ Hassium exposes two command groups:
 
 ## Server commands
 
-| Command | Purpose | Notes |
+| Command | Description | Notes |
 | --- | --- | --- |
-| `/hassium stats` | Show server-side compression and send statistics | Requires OP 2 |
+| `/hassium stats` | Server compression and send statistics | Requires OP 2 |
 | `/hassium stats reset` | Reset server-side counters | Requires OP 2 |
-| `/hassium metrics on` | Runtime-enable metrics collection | OP 2 |
-| `/hassium metrics off` | Runtime-disable metrics collection | OP 2 |
+| `/hassium stats toggle` | Toggle metrics collection | Same |
+| `/hassium metrics on` | Enable metrics at runtime | Same |
+| `/hassium metrics off` | Disable metrics at runtime | Same |
 
-> `/hassium metrics off` also disables `/hassium stats`. Self-checks auto-enable metrics.
+> `/hassium metrics off` also makes `/hassium stats` unavailable; self-checks auto-enable it.
 
 ---
 
 ## Client commands
 
-| Command | Purpose |
+| Command | Description |
 | --- | --- |
-| `/hassiumc stats` | Show client stats: received bytes, compression savings, cache hits, beyond-view render, lighting optimization |
-| `/hassiumc export [<serverIp>] [seed]` | Export the local cache to a vanilla Anvil singleplayer world |
+| `/hassiumc stats` | Client statistics: bandwidth compression, chunk cache (full+partial−delta over applied, by bytes; local generation not counted as cache), chunk loading (new+stale+local), lighting cache, lighting recompute, traffic savings (actual / no-mod expected) |
+| `/hassiumc export [<serverIp>] [seed]` | Copy the shadow world into an export save |
 
 > `export` arguments:
 >
-> - `<serverIp>` is optional; defaults to the currently connected server (use `IP_port`, or a bare IP)
-> - `seed` is optional; defaults to a random seed in barrier-island mode
-> - Output directory: `<gameDir>/saves/<worldName>/`
+> - `<serverIp>` optional; exports that server's cache instead of the currently connected one (format: `IP_port` or plain `IP`)
+> - `seed` optional; **ignored**. The seed is written into `level.dat` (`WorldOptions`) by the shadow server via vanilla `saveDataTag` — just copy
+> - Output directory: `<gameDir>/hassium_exports/<cacheId>/` (keeps type 126 + chunkHash; vanilla translation pending)
 >
 > See [World-Export](World-Export-en).
 

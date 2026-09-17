@@ -4,9 +4,9 @@
   <img src="https://raw.githubusercontent.com/limuqy/Hassium/master/common/src/main/resources/assets/hassium/logo.png" alt="Hassium Logo" width="200">
 </p>
 
-**Hassium** is a high-performance Minecraft optimization mod providing **efficient storage, network optimization, chunk caching, beyond-view rendering, and lighting optimization**. Covers Minecraft **1.20.1–1.21.11** on **Fabric / Forge / NeoForge**.
+**Hassium** is a high-performance optimization mod for Minecraft, providing **efficient compression, network optimization, chunk cache, beyond-view render, local generation, and lighting optimization**. Covers Minecraft **1.20.1–1.21.11** on **Fabric / Forge / NeoForge**.
 
-> Repo: [github.com/limuqy/Hassium](https://github.com/limuqy/Hassium) · [简体中文](Home)
+> Repository: [github.com/limuqy/Hassium](https://github.com/limuqy/Hassium) · [简体中文](Home)
 
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)
 ![Minecraft](https://img.shields.io/badge/Minecraft-1.20.1--1.21.11-green.svg)
@@ -19,19 +19,20 @@
 
 | Category | Feature | Description |
 | --- | --- | --- |
-| **Efficient compression** | Storage compression | World chunk ZSTD on disk (type 126) for smaller saves; keeps vanilla Region (`.mca`) layout |
-| | Network compression | More efficient compression for chunks and packets (custom channels + optional global pipeline + aggregation) — less bandwidth and wait time |
-| **Network optimization** | Smooth push | Constant-rate server throttling (150 chunks/s token bucket) + per-tick serialization cap with background encoding; join and view expansion never saturate the main thread |
-| | Control failover | On TCP master disconnect or stall, auto-reconnect through candidate endpoints; during recovery the world freezes on screen by default (optional seamless mode keeps the world running and rolls back after recovery) with the cache kept warm and the disconnect screen hidden (off by default) |
-| | Weighted routing | Multiple UDP/KCP lines share chunk downloads by weight; control stays on vanilla TCP (off by default) |
-| **Chunk caching** | Client chunk cache | Loaded chunks are kept locally; revisiting an area hits via contentHash comparison instead of full downloads |
-| | Section delta | On cache mismatch (MISMATCH), fetch only changed sections (`sectionDelta`) and merge locally instead of the whole chunk |
-| | **Beyond-view render** | When client RD exceeds server view distance (multiplayer), fill the outer ring from local cache (render-only; no out-of-range server requests); incompatible with Bobby |
-| | World export | `/hassiumc export` writes the local cache as a vanilla Anvil singleplayer world |
-| **Lighting optimization** | Light stripping | Server can omit light data; the client recomputes lighting locally to save more bandwidth |
-| | Light cache | Light data is cached after first recompute; cache hits apply pre-computed lighting directly, skipping expensive recomputation |
-| | Parallel light engine | Light recomputation runs on a background thread pool; the main thread only submits snapshots (on by default) |
-| **Utilities** | Traffic metrics | `/hassium stats` (server) and `/hassiumc stats` (client) to inspect compression and cache results |
+| **Efficient compression** | Storage compression | World chunks are ZSTD-compressed on disk for significantly smaller saves; keeps the vanilla Region (`.mca`) layout |
+| | Channel compression | On-wire compression lowers bandwidth and download waits; never touches the vanilla compression layer, no cross-mod conflicts |
+| **Network optimization** | Smooth push | Chunks are rate-limited per tick and encode/compress work is offloaded; joins and view expansion never stall the main thread |
+| | Entity optimization | Distance-tiered rates, hotspot density throttle, packet-budget backpressure, and phase stagger; replication-only — vanilla clients can join |
+| **Chunk cache** | World save | Chunks you visit are saved to a local cache automatically; saved on disconnect, reused on reconnect — no full re-download |
+| | Section delta | On stale cache only changed blocks or whole sections are fetched instead of the whole chunk |
+| | Local generation | With both sides on the same version, unexplored terrain is generated locally to save bandwidth; **enabling on the server sends the world seed to clients** |
+| | Beyond-view render | When client render distance exceeds server view distance, the outer ring is backfilled from locally cached terrain; **render-only, never requested from the server**; mutually exclusive with Bobby |
+| | Heat eviction | Over-capacity caches are cleaned by region heat automatically |
+| | World export | `/hassiumc export` copies the local cache into a standalone save directory |
+| **Lighting optimization** | Unified lighting | An in-process engine computes chunk lighting and packs it back; the main thread is no longer occupied by lighting on load; auto-degrades on startup failure |
+| | Light stripping | The server may strip light data to save bandwidth; the client computes and writes it back |
+| | Light cache | Computed lighting is saved with the chunk and reused on reconnect, skipping recomputation |
+| **Utilities** | Traffic monitoring | `/hassium stats` (server) and `/hassiumc stats` (client) show compression and cache effectiveness |
 
 Feature details: [Features](Features-en).
 
@@ -39,30 +40,30 @@ Feature details: [Features](Features-en).
 
 ## Quick start
 
-1. Download the loader-specific JAR from [GitHub Releases](https://github.com/limuqy/Hassium/releases) or [CurseForge](https://www.curseforge.com/minecraft/mc-mods/hassium).
-2. Drop it into `mods/` on client and/or server.
+1. Download the JAR for your loader from [GitHub Releases](https://github.com/limuqy/Hassium/releases) or [CurseForge](https://www.curseforge.com/minecraft/mc-mods/hassium).
+2. Drop it into the client/server `mods/` directory.
 3. Launch the game; config files are generated under `config/hassium/`.
-4. **Back up worlds before first enabling storage** (see [FAQ](FAQ-en)).
+4. **Back up your world before enabling storage** (see [FAQ](FAQ-en)).
 
-Details: [Installation](Installation-en).
+Installation and prerequisites: [Installation](Installation-en).
 
 ---
 
-## Docs
+## Documentation
 
 | Page | Content |
 | --- | --- |
-| [Installation](Installation-en) | Download, prerequisites, per-loader notes |
-| [Configuration](Configuration-en) | Full config table and GUI paths |
+| [Installation](Installation-en) | Download, prerequisites, loader differences |
+| [Configuration](Configuration-en) | Full key reference and GUI paths |
 | [Commands](Commands-en) | `/hassium` and `/hassiumc` reference |
-| [Features](Features-en) | Feature deep-dive |
-| [Beyond-View-Render](Beyond-View-Render-en) | Beyond-view render details |
+| [Features](Features-en) | Feature details |
+| [Beyond-View-Render](Beyond-View-Render-en) | Beyond-view render (OVD) |
 | [World-Export](World-Export-en) | Cache world export |
-| [Compatibility](Compatibility-en) | Multi-mod compatibility table |
+| [Compatibility](Compatibility-en) | Multi-mod compatibility |
 | [Support-Matrix](Support-Matrix-en) | Version × loader matrix |
-| [Data-Plane-and-Failover](Data-Plane-and-Failover-en) | Control failover and weighted routing (server ops) |
-| [FAQ](FAQ-en) | Frequently asked questions |
-| [Troubleshooting](Troubleshooting-en) | Debug paths and logs |
+| [Network Architecture](Network-Architecture-en) | Direct-connection topology |
+| [FAQ](FAQ-en) | Common questions |
+| [Troubleshooting](Troubleshooting-en) | Diagnostics and logs |
 
 ---
 
@@ -70,15 +71,15 @@ Details: [Installation](Installation-en).
 
 | Minecraft | Fabric | Forge | NeoForge |
 | --- | --- | --- | --- |
-| 1.20.1 | ✅ | ✅ | ✅ |
-| 1.20.2–1.20.5 | ✅ | — | ✅ |
-| 1.20.6 | ✅ | ✅ | ✅ |
+| 1.20.1 | ✅ | ✅ | — |
 | 1.21.1 | ✅ | ✅ | ✅ |
 | 1.21.2 | ✅ | — | ✅ |
 | 1.21.3–1.21.10 | ✅ | ✅ | ✅ |
 | 1.21.11 | ✅ | — | ✅ |
 
-Full nine-segment table: [Support-Matrix](Support-Matrix-en).
+Forge is available on 1.20.1 / 1.21.1 / 1.21.3–1.21.10 (1.21.2 skipped upstream; sunset from 1.21.11 — use NeoForge). **No separate NeoForge build for 1.20.1**: NeoForge 47.x natively loads Forge mods, so NeoForge users install the Forge build.
+
+Full segment details: [Support-Matrix](Support-Matrix-en).
 
 ---
 

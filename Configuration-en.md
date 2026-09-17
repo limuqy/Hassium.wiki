@@ -2,103 +2,144 @@
 
 ---
 
-> **简体中文**: [Configuration](Configuration) · English
+> **English**: [Configuration](Configuration) · English
 
-Hassium generates two TOML files under `config/hassium/` on startup:
+Hassium generates two TOML files under `config/hassium/` on first launch:
 
 | File | Side | Contents |
 | --- | --- | --- |
-| `hassium-client.toml` | Physical client only | Client cache, beyond-view render, client-side network |
-| `hassium-server.toml` | Dedicated server only | Storage compression, shared network, compat, debug |
+| `hassium-client.toml` | Physical client | Chunk core (`chunk.*`), client debug |
+| `hassium-server.toml` | Physical client + dedicated server | Storage (`storage.*`), server transport (`master.*`), compat (`compat.*`), `chunk.lightStrip` / `chunk.seedGenEnabled`, server debug |
 
-In-game config screen entry points:
+On a **physical client** both files are read and written: `client.toml` configures client behavior; `server.toml` is used by the **integrated server / Open to LAN** (the in-game config UI shows client keys only — edit server keys in the TOML directly). Dedicated servers use only `server.toml`. `storage.enabled` takes effect only on dedicated servers; singleplayer/LAN keeps the vanilla save format.
+
+In-game editors:
 
 | Loader | Entry | Notes |
 | --- | --- | --- |
-| Fabric | Install [Mod Menu](https://modrinth.com/mod/modmenu) and Cloth, then open from the Mod Menu list | No FCAP / Configured dependency |
-| Forge | "Configure" button in the mods list | Requires Cloth |
-| NeoForge | "Configure" button in the mods list | Requires Cloth; Configured optional |
+| Fabric | Install [Mod Menu](https://modrinth.com/mod/modmenu) and Cloth, open from the mod list | No FCAP / Configured dependency |
+| Forge | "Config" button in the mod list | Requires Cloth |
+| NeoForge | "Config" button in the mod list | Requires Cloth; Configured optional |
 
-> You can also edit the TOML directly and restart; GUI and TOML stay in sync.
-
----
-
-## Full config reference
-
-### Storage
-
-| Key | Default | Notes |
-| --- | --- | --- |
-| `storage.enabled` | `false` | World save uses ZSTD type 126 (off by default; dedicated servers only — **back up worlds before first enable**) |
-| `storage.mode` | `mirror` | Storage mode (only `mirror` is wired) |
-| `storage.zstdLevel` | `9` | Storage compression level; higher = smaller saves, more CPU |
-
-### Client cache
-
-| Key | Default | Notes |
-| --- | --- | --- |
-| `clientCache.enabled` | `true` | Master switch for client chunk cache |
-| `clientCache.sectionDeltaEnabled` | `true` | On cache mismatch, fetch only changed sections; off = full re-fetch |
-| `clientCache.lightCacheEnabled` | `true` | Light cache; hits skip recomputation; turn off if you see light glitches with Sodium etc. |
-| `clientCache.parallelLightEngineEnabled` | `true` | Parallel light: recomputation runs on a background pool; the main thread only submits snapshots |
-| `clientCache.parallelLightEngineThreads` | `4` | Parallel light thread count (ignored in virtual-thread mode) |
-| `clientCache.viewDistanceExtensionEnabled` | `true` | Beyond-view render (multiplayer, clientVD > serverVD ring fill; **incompatible with Bobby**) |
-| `clientCache.maxRenderDistance` | `32` | Beyond-view ring and effective RD cap (range 2–64) |
-| `clientCache.ovdUnloadDelaySecs` | `5` | Seconds of delayed unload after leaving the beyond-view ring (0 = sync) |
-| `clientCache.mainThreadChunkBudgetMs` | `15` | Per-frame chunk apply budget on the client (ms); JoinBoost temporarily raises it for ~10s after join |
-
-### Network
-
-| Key | Default | Notes |
-| --- | --- | --- |
-| `network.enabled` | `true` | Custom `hassium:*` channels (off = revert to vanilla full packets) |
-| `network.globalPacketCompression` | `true` | Replace the vanilla Netty Zlib with ZSTD globally (off = coexist with protocol-replacement mods) |
-| `network.compressionLevel` | `3` | Network compression level (speed-biased) |
-| `network.maxChunksPerTick` | `8` | Per-player main-thread serialization cap per tick (recommend ≥ `smoothChunkSendRate`/20) |
-| `network.smoothChunkSendRate` | `150` | Per-player smooth chunk send rate (chunks/s; token-bucket constant rate, flattens tick bursts) |
-| `network.metricsEnabled` | `true` | Metrics collection (turn off disables `/hassium stats` etc.) |
-| `network.enablePacketAggregation` | on by default | Packet aggregation; turn off if a third-party channel misbehaves |
-| `network.compressionBlacklist` | empty | Packet ID list; matched packets bypass compression/aggregation |
-
-### Data plane (advanced, off by default)
-
-| Key | Default | Notes |
-| --- | --- | --- |
-| `network.dataPlane.enabled` | `false` | UDP/KCP data plane, control failover, and weighted routing (off by default; configure reachable endpoints and verify the six self-check markers in order before enabling) |
-| `network.dataPlane.controlStallMs` | `6000` | Stalled-master duration before the client sends `FailoverRequest` |
-| `network.dataPlane.failoverPermitTtlMs` | `30000` | Validity window for the server-issued `FailoverPermit` |
-
-See [Data-Plane-and-Failover](Data-Plane-and-Failover-en).
-
-### Compat & debug
-
-| Key | Default | Notes |
-| --- | --- | --- |
-| `compat.requireClientMod` | `false` | Off = vanilla clients can join (server-only compression benefit); on = require the mod on clients |
-| `debug.metadataLogging` | `false` | chunkHash / metadata comparison logs |
-| `debug.dispatcherLogging` | `false` | Main-thread dispatch logs |
-| `debug.asyncLogging` | `false` | Async task logs |
-| `debug.compressionLogging` | `false` | Compression / decompression logs |
-| `debug.chunkApplyLogging` | `false` | Chunk apply logs |
-| `debug.networkLogging` | `false` | Network send / receive logs |
-| `debug.cacheLogging` | `false` | Cache read / write logs |
-
-The hot path is quiet by default (only a few lifecycle INFO logs). Toggle `debug.*` categories as needed while debugging. ERROR / WARN are always emitted. See [Troubleshooting](Troubleshooting-en).
+> You can also edit the TOML files and restart; GUI and TOML stay in sync (the GUI only changes client fields; server fields are preserved as-is).
+> Key-set source of truth: `ConfigSchema` (52 keys); full audit in the repo [`docs/config-audit.md`](https://github.com/limuqy/Hassium/blob/master/docs/config-audit.md).
+> Descriptions below match the TOML comments (from `ConfigSchema` commentEn).
 
 ---
 
-## Common tweaks
+## Full key reference
 
-| Goal | Tweak |
+### Chunk core (`chunk.*`, client)
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `chunk.enabled` | `true` | Whether to enable the chunk-core cache |
+| `chunk.maxSizeMb` | `4096` | Max cache size in MB (shadow-world disk cap; excess triggers heat eviction) |
+| `chunk.hotScoreThreshold` | `0.3` | Heat-score threshold (below = cold region file; preferred for eviction) |
+| `chunk.recencyWeight` | `0.7` | Recency weight in heat score |
+| `chunk.frequencyWeight` | `0.3` | Visit-frequency weight in heat score |
+| `chunk.cleanupIntervalTicks` | `6000` | Cleanup check interval in ticks |
+| `chunk.targetSizeMb` | `0` | Target cache size in MB (0 = auto) |
+| `chunk.minCleanupBatchSize` | `100` | Max region files evicted per cleanup pass |
+| `chunk.sectionDeltaEnabled` | `true` | Enable section delta (server-side planning + client-side apply) |
+| `chunk.maxChunksPerFrame` | `6` | Per-tick cache-read production cap (shadow enqueue + shadow disk); consume is time-budget only |
+| `chunk.mainThreadChunkBudgetMs` | `15` | Main-thread apply budget in ms |
+| `chunk.seedGenEnabled` | `false` | Enable SeedGen (local pristine chunks; both sides same version; default off). Server enablement sends the world seed |
+| `chunk.viewDistanceExtensionEnabled` | `true` | Beyond-view render OVD (shadow dual-window: local fill when clientRD > serverVD) |
+| `chunk.maxRenderDistance` | `16` | Max effective client render distance for OVD |
+
+### Chunk core (`chunk.*`, server)
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `chunk.lightStrip` | `true` | Enable light stripping |
+| `chunk.seedGenEnabled` | `false` | Enable SeedGen (server sends world seed; client gates local worldgen via shadow tracking then compare-pull; both sides same version; default off). WARNING: this leaks the server world seed to clients |
+
+### Server transport (`master.*`)
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `master.enabled` | `true` | Enable server network channel (compression/aggregation/chunk push/entity optimization) |
+| `master.enabledOnLan` | `false` | Enable Hassium network features for remote LAN players on an Open-to-LAN host (handshake/aggregation/push/lightStrip). Default off; host local memory connection stays vanilla; storage remains dedicated-only |
+| `master.compressionLevel` | `3` | Private-channel ZSTD level |
+| `master.enablePacketAggregation` | `true` | Enable packet aggregation |
+| `master.aggregationMaxWaitTimeMs` | `50` | Flush watchdog: force flush if none happened for this many ms (tick-end flush is primary; covers main-thread stalls) |
+| `master.aggregationMaxSize` | `262144` | Aggregation max size (bytes) |
+| `master.compressionBlacklist` | `[]` | Third-party packet IDs excluded from compression / aggregation (default empty). Hassium control-plane and private channels are always hard-coded excluded; editing this list does not affect them |
+| `master.maxChunksPerTick` | `5` | Per-player per-tick chunk send cap: Pull FULL/DELTA completions + vanilla whole-chunk path (≈ value×20/s at full tick) |
+
+#### Entity optimization (`master.entity*`)
+
+Replication cadence only — protocol unchanged, **vanilla clients join and benefit**. Follows the `master.enabled` master switch; all off = vanilla behavior.
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `master.entityTieredUpdateEnabled` | `true` | Enable distance-tiered entity updates (entities further away are updated less often). Enabled by default; turning it off disables only the distance tables — density, pressure and smooth-push remain independent |
+| `master.entityTierIntervals` | `"3,4,6,10"` | Entity update interval in ticks for the four distance tiers, comma-separated, ordered near/mid/far/edge (tier boundaries at 25%/50%/75% of the tracking range). Default 3,4,6,10. Values must be non-decreasing; 0 or blank means default |
+| `master.entityItemTierIntervals` | `"2,4,8,16"` | Update interval in ticks for dropped items and experience orbs across the same four tiers, default 2,4,8,16. Raise these values when many items are on the ground; keep the near value at 3 ticks or lower so items next to the player still move smoothly |
+| `master.entityDensityThrottleEnabled` | `true` | Enable hotspot throttling: when too many entities pile up in one chunk, their update interval is stretched further. Enabled by default |
+| `master.entityDensityTierCounts` | `"10,20,32,64"` | Per-tier hotspot threshold: once the number of active entities in the entity's own chunk reaches this value, that tier's interval is multiplied by the matching factor. Comma-separated, near/mid/far/edge; default 10,20,32,64 |
+| `master.entityDensityTierFactors` | `"1.5,2.0,3.0,4.0"` | Per-tier hotspot multiplier applied once the threshold above is reached, comma-separated, near/mid/far/edge; default 1.5,2.0,3.0,4.0 (1.0 means no change). Decimals allowed; values below 1 are treated as 1 |
+| `master.entityMaxThrottleFactor` | `5` | Upper bound on the product of the hotspot factor and the pressure factor (default 5). Raise it to throttle harder in crowded areas |
+| `master.entityFrameBudgetPerPlayer` | `256` | Expected entity update packets per player per tick (default 256). When a player keeps exceeding it, entities in their view are updated less often to avoid lag; 0 = no automatic limit |
+| `master.entitySmoothPushEnabled` | `true` | Entity smooth push: entities sharing the same update interval are phase-staggered by UUID so total volume over an interval is unchanged but the per-tick spike is flattened. Enabled by default |
+
+### Storage (`storage.*`)
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `storage.enabled` | `false` | Enable save compression (default off; chunk cache unaffected) |
+| `storage.zstdLevel` | `3` | Storage ZSTD compression level |
+
+### Compat (`compat.*`)
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `compat.requireClientMod` | `false` | Require the Hassium client mod |
+| `compat.autoDowngradeOnError` | `true` | Auto-downgrade on error |
+
+### Debug (`debug.*`, per side)
+
+Client `hassium-client.toml`:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `debug.metadataLogging` | `false` | Metadata debug logging |
+| `debug.dispatcherLogging` | `false` | Main-thread dispatcher debug logging |
+| `debug.asyncLogging` | `false` | Async-task debug logging |
+| `debug.compressionLogging` | `false` | Compression debug logging |
+| `debug.chunkApplyLogging` | `false` | Chunk-apply debug logging |
+| `debug.networkLogging` | `false` | Network debug logging |
+| `debug.cacheLogging` | `false` | Cache debug logging |
+| `debug.lightVerify` | `false` | Light verification and light-packet apply probes |
+| `debug.networkMetricsEnabled` | `false` | Enable client network metrics |
+| `debug.networkMetricsAutoReset` | `true` | Auto-reset network metrics when leaving a server |
+
+Server `hassium-server.toml`:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `debug.dispatcherLogging` | `false` | Main-thread dispatcher debug logging |
+| `debug.asyncLogging` | `false` | Async-task debug logging |
+| `debug.compressionLogging` | `false` | Compression debug logging |
+| `debug.chunkApplyLogging` | `false` | Chunk-apply debug logging |
+| `debug.networkLogging` | `false` | Network debug logging |
+
+Hot paths are quiet by default (a few lifecycle INFO lines); enable specific `debug.*` keys when diagnosing. ERROR / WARN always print. See [Troubleshooting](Troubleshooting-en).
+
+---
+
+## Common adjustments
+
+| Goal | Change |
 | --- | --- |
-| Disable storage compression, keep network benefits | `storage.enabled = false` |
-| Back up worlds without format change first | Same — set `storage.enabled = false`, back up, then re-enable |
-| Disable beyond-view render, restore vanilla RD clamp | `clientCache.viewDistanceExtensionEnabled = false` |
-| Raise beyond-view cap to 48 | `clientCache.maxRenderDistance = 48`, and edit `options.txt` to raise the client slider; fog may show artifacts beyond RD 32 |
-| Disable lighting optimization (recompute every load) | `clientCache.lightCacheEnabled = false` |
-| Coexist with in-process Via bridges | Turn off `network.globalPacketCompression` |
-| Third-party channel hurt by aggregation | `network.enablePacketAggregation = false`, or add its channel ID to `network.compressionBlacklist` |
-| Client cache only (server does not install) | Install on the client only; server keeps `compat.requireClientMod = false` |
+| Disable save compression (keep network optimizations) | `storage.enabled = false` (off by default) |
+| Temporarily disable save compression before backing up | Same, then back up the world |
+| Disable chunk-core cache (vanilla path everywhere) | `chunk.enabled = false` (server stops stripping light; light arrives with packets) |
+| Local generation on join (same versions) | `chunk.seedGenEnabled = true` on both sides (mind the seed-leak surface) |
+| Aggregation breaks a third-party channel | Disable `master.enablePacketAggregation`, or add the channel ID to `master.compressionBlacklist` |
+| Client cache only (no server mod) | Install on the client alone; server default `compat.requireClientMod = false` |
+| Force the client mod | Server `compat.requireClientMod = true` |
 
 ---
 

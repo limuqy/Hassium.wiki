@@ -32,55 +32,55 @@ A: 默认可以。`compat.requireClientMod = false`（默认）时未装模组�
 
 ### Q: 我装了同类压缩 mod，能和 Hassium 共存吗？
 
-A: 不行。与 `network.globalPacketCompression` 冲突。逃生口：`network.globalPacketCompression = false` 或 `network.enabled = false`（仅享受客户端缓存）。
+A: 有条件。Hassium 通道压缩不触碰原版压缩层（管线级全局包压缩已退役），但同类 mod 若替换原版压缩管线仍有冲突面。建议二选一；或 `master.enabled = false`（仅享受客户端缓存）。
 
 ### Q: 第三方 mod 的包被 Hassium 聚合后报错？
 
-A: 逃生：(1) `network.enablePacketAggregation = false`，或 (2) 把该包 ID 加进 `network.compressionBlacklist`。
+A: 逃生：(1) `master.enablePacketAggregation = false`，或 (2) 把该**第三方**包 ID 加进 `master.compressionBlacklist`（Hassium 控制面已硬编码排除，本列表只用于第三方）。若是 Hassium 自有 `hassium:*` 包，请检查双端版本是否匹配，不要往黑名单塞。
+
+### Q: 公网部署需要放行哪些端口？
+
+A: 只需游戏端口（vanilla TCP）。直连拓扑下无网关/UDP 端口（均已退役）。
+
+### Q: 断线重连会重新下载全部区块吗？
+
+A: 不会。断连时影子端世界已落盘（`hassium_cache/<serverId>/world`），重连后未变更区块走缓存命中（UNCHANGED），变更区块走分段增量（DELTA），仅缺失区块走全量。
 
 ---
 
-## 超视渲染
+## 本地生成（SeedGen）
 
-### Q: 我用 Bobby 想试试 Hassium 超视渲染怎么办？
+### Q: SeedGen 会不会泄露我的世界种子？
 
-A: **二选一**。Hassium 与 Bobby 不兼容；先把 Bobby 在客户端移除再启动 Hassium 的超视渲染。
+A: **会**。服务端开启 `chunk.seedGenEnabled` 时会向客户端下发世界种子，等同泄露服务端种子（探图/种子地图/导出存档均可利用）。公网服请权衡后决定。
 
-### Q: 单人服能开超视渲染吗？
+### Q: 客户端和服务端版本不一样能用 SeedGen 吗？
 
-A: 不能。超视渲染仅在多人服启用，单人服单端 `view-distance` 不受限。
-
-### Q: 渲染距离拉到 48 后雾后面突然冒出区块？
-
-A: 这是已知限制。Fog Mixin 跨 9 段版本签名差异大未实现；RD > 32 时雾距跟随 `getEffectiveRenderDistance` 扩大，远端区块可能突然显现（穿帮）。建议保持 RD ≤ 32。
-
-### Q: 超视渲染环带内存占用大吗？
-
-A: 环带规模由客户端 RD 与服务端视距之差决定；可通过降低 `clientCache.maxRenderDistance` 或关闭 `clientCache.viewDistanceExtensionEnabled` 限制资源占用。超视渲染复用现有缓存淘汰机制，不新增专用内存池。
-
----
-
-## 数据面
-
-### Q: 数据面 UDP 默认开吗？
-
-A: 默认关。`network.dataPlane.enabled = false`。这两项能力（主控热切、加权分流）默认禁用；想用需手动开启并配置可达端点、依次确认 6 个自检标记，详见 [Data-Plane-and-Failover](Data-Plane-and-Failover)。
-
-### Q: TCP 主控卡顿后客户端会断连吗？
-
-A: 卡顿超过 `controlStallMs`（默认 6 秒）且 UDP 数据面健康时，服务端下发 `FailoverPermit`，客户端不主动断当前 master 连接，而是按 permit 切换到下一候选。候选耗尽才真正 finalize。
+A: 不能。本地生成要求双端同版本；版本不一致时自动回退全量请求。
 
 ---
 
 ## 导出
 
-### Q: 导出的世界能进单机吗？
+### Q: 导出的世界能直接进单机吗？
 
-A: 能。`/hassiumc export` 生成原版 Anvil 存档（type 2 Zlib），单机主菜单可见并可直接进入。
+A: 目前不能直接进。2.0.0 的 `export` 是影子端世界目录整体拷贝，保留 type 126 + chunkHash 落盘格式（翻译为原版格式后续提供）；导出目录为 `<gameDir>/hassium_exports/<cacheId>/`。
 
 ### Q: 导出的世界含实体吗？
 
-A: **不含**。缓存仅含方块状态与方块实体 NBT，无玩家背包/成就/普通实体。导出限制详见 [World-Export](World-Export)。
+A: **不含**。影子端世界仅含区块/光照与方块实体数据，无玩家背包/成就/普通实体。导出限制详见 [World-Export](World-Export)。
+
+---
+
+## 超视渲染
+
+### Q: 超视渲染现在能用吗？
+
+A: **可以，默认开启**。影子双窗 OVD：权威窗（服务端视距内）走统一 Compare+Pull，视距外环带由影子端本地已有地形（盘 / 注入）回填，**仅参与渲染、不向服务端请求**。用 `chunk.viewDistanceExtensionEnabled = false` 关闭。详见 [Beyond-View-Render](Beyond-View-Render)。
+
+### Q: 我用 Bobby 会冲突吗？
+
+A: 会。Hassium 影子端自行管理缓存与重交付，与 Bobby 不兼容，勿同装。
 
 ---
 
@@ -96,4 +96,4 @@ A: 热路径默认安静。排查时按需打开 `debug.*`：`debug.metadataLogg
 
 ---
 
-[← Data-Plane-and-Failover](Data-Plane-and-Failover) · [Home](Home) · [→ Troubleshooting](Troubleshooting)
+[← Network-Architecture](Network-Architecture) · [Home](Home) · [→ Troubleshooting](Troubleshooting)

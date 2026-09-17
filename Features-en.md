@@ -2,9 +2,9 @@
 
 ---
 
-> **简体中文**: [Features](Features) · English
+> **English**: [Features](Features) · English
 
-Hassium is a single client + server suite that optimizes Minecraft from five directions: **efficient compression, network optimization, chunk caching, lighting optimization, and utilities**. This page groups every feature into categories with a quick overview and when it applies.
+Hassium pairs a client and server mod to optimize Minecraft along **efficient compression, network optimization, chunk cache, lighting optimization, and utilities**. This page summarizes each feature and when it applies.
 
 ---
 
@@ -12,21 +12,22 @@ Hassium is a single client + server suite that optimizes Minecraft from five dir
 
 ### Storage compression
 
-- **Goal**: Shrink world saves while keeping the vanilla `.mca` layout
-- **How**: The server compresses each chunk payload with ZSTD as type 126; the outer Region (32×32) structure is unchanged
-- **Config**: `storage.enabled` (default `false`, dedicated servers only), `storage.zstdLevel` (default `9`)
-- **Note**: First-time enable rewrites the on-disk chunk format — **back up the world**. See [FAQ](FAQ-en).
+- **Goal**: smaller world saves while keeping the vanilla `.mca` layout
+- **How**: the server compresses each chunk payload with ZSTD and marks it type 126; the outer Region (32×32) structure is unchanged
+- **Config**: `storage.enabled` (default `false`, dedicated server only), `storage.zstdLevel` (default `3`)
+- **Note**: enabling rewrites the chunk save format — **back up your world**. See [FAQ](FAQ-en).
 
 ---
 
-### Network compression
+### Channel compression
 
-- **Goal**: Shorter joins, less bandwidth while exploring
+- **Goal**: shorter download waits and lower bandwidth when joining or exploring
 - **How**:
-  - Custom `hassium:*` channels carry chunk data with ZSTD
-  - Optional global pipeline replaces the vanilla Zlib (`globalPacketCompression`)
-  - Aggregation + compact headers + context-aware compression improve the ratio
-- **Config**: `network.enabled`, `network.globalPacketCompression`, `network.compressionLevel`, `network.enablePacketAggregation`
+  - Dictionary ZSTD inside aggregated packets (always compressed above threshold)
+  - Chunk-push native compression (independent of the vanilla compression layer)
+  - Aggregation + compact headers improve ratio and packet efficiency
+- **Config**: `master.enabled`, `master.compressionLevel`, `master.enablePacketAggregation`
+- **Boundary**: never touches the vanilla compression layer (pipeline-level global packet compression retired); no cross-mod pipeline conflicts
 
 ---
 
@@ -34,105 +35,113 @@ Hassium is a single client + server suite that optimizes Minecraft from five dir
 
 ### Smooth push
 
-- **Goal**: The server keeps the main thread under control during join and view expansion; the client avoids hitch spikes
-- **Server side** (push):
-  - **Constant-rate throttling**: a per-player token bucket releases at `network.smoothChunkSendRate` (default `150` chunks/s), flattening per-tick batch bursts — no more network spikes
-  - **Main-thread budget**: `network.maxChunksPerTick` (default `8`) caps per-player main-thread serialization per tick (8×20 = 160/s ≥ the smooth rate); main-thread peak ≤ ~16 ms/tick
-  - **Background serialization**: encode / ZSTD compression / hash computation / send all run on the push pool (`serverChunkPushThreads` default 8, dynamically resizable); the main thread only builds the packet — aligned with vanilla (which also builds on the main thread and encodes on netty). On 1.20.x/1.21.1 the whole serialization chain runs off-thread
-- **Client side** (loading):
-  - Per-frame main-thread apply budget `clientCache.mainThreadChunkBudgetMs` (default `15`)
-  - JoinBoost temporarily raises the budget for ~10s after join, then linearly ramps down
-- **Metric**: Watch throughput and cache under `/hassium stats` and `/hassiumc stats`
+- **Goal**: the server never saturates its main thread during joins or view expansion, and the client avoids stutter spikes
+- **Server side**:
+  - **Per-tick cap**: `master.maxChunksPerTick` (default `5`) limits per-player per-tick chunk sends (5×20 = 100/s at full tick); rate degrades naturally on laggy ticks
+  - **Background serialization**: encode / ZSTD / hash / send run on a CPU-count push pool (`availableProcessors()`); the main thread only builds packet snapshots — aligned with vanilla (main thread builds, netty encodes)
+- **Client side**:
+  - Per-frame apply budget `chunk.mainThreadChunkBudgetMs` (default `15`)
+  - JoinBoost temporarily raises the budget for 30s after join (30ms cap window), then falls back
+- **Metrics**: `/hassium stats` and `/hassiumc stats`
 
 ---
 
-### Control failover
+### Entity optimization
 
-- **Goal**: On TCP master disconnect or stall, auto-reconnect to a backup endpoint with the cache retained, disconnect UI hidden, and the world frozen on screen during recovery (tick paused, transition screens hidden at the render layer), so players barely notice
-- **How**: The server pre-delivers a control-plane candidate list to the client during handshake; on a hard disconnect or a stall past the threshold with the UDP data plane healthy, the client auto-connects the next reachable candidate without showing "Connection lost". Disk cache, save queue, and task executor are all preserved across the switch, and the new session resumes directly — hit ratio holds, terrain does not re-download. The world tick pauses during recovery, transition screens (connect/loading/receiving-world) keep vanilla driving but are hidden from rendering, the screen keeps the frozen world plus a "Switching master…" overlay, and motion resumes once recovery succeeds
-- **Default**: Off (`network.dataPlane.enabled = false`; the mod uses vanilla single-TCP by default). Requires ops capability — confirm Nginx / public-firewall / NAT rules before enabling
-- **Config**: `network.dataPlane.controlStallMs` (default `6000`, how long a master stall triggers failover), `failoverPermitTtlMs` (default `30000`, validity of the server-issued FailoverPermit)
-- **Deep dive**: [Control failover and weighted routing](Data-Plane-and-Failover-en)
-
----
-
-### Weighted routing
-
-- **Goal**: Share the bandwidth bottleneck of chunk downstream on high-population servers across multiple lines
-- **How**: Chunk downloads run on a UDP/KCP data plane that can be configured with multiple endpoints (multiple lines), carrying traffic by `weight` weighted round-robin. When one line saturates or degrades, traffic shifts onto the rest; login, commands, and entity sync — "control-class" traffic — stay on vanilla TCP and are untouched by data-line issues
-- **Default**: Off (same switch as control failover: `network.dataPlane.enabled = false`). Requires per-line public UDP endpoints
-- **Config**: Each endpoint under `network.dataPlane.udpEndpoints` carries a `weight` (default `100`); `priority` controls candidate ordering
-- **Deep dive**: [Control failover and weighted routing](Data-Plane-and-Failover-en)
+- **Goal**: cut bandwidth and main-thread spikes when many mobs/items would otherwise fire on the same tick; **applies to vanilla clients too** (replication cadence only, protocol unchanged)
+- **How** (four orthogonal layers, all on by default):
+  - **Distance tiers**: farther entities update less often (`master.entityTieredUpdateEnabled` + `entityTierIntervals`)
+  - **Item-flow table**: dropped items / XP orbs use their own interval table (`entityItemTierIntervals`, default 2/4/8/16 ticks) so the vanilla 20-tick idle beat cannot flatten them into 1 packet/s flicker
+  - **Hotspot density**: stretch intervals when the entity's own chunk is crowded (`entityDensityThrottleEnabled` + `entityDensityTierCounts/Factors`)
+  - **Packet-budget backpressure**: if a player keeps exceeding the per-tick entity packet budget, entities in their view become sparser (`entityFrameBudgetPerPlayer`, default 256)
+  - **Phase stagger**: same-interval entities are UUID-offset across ticks — total volume over an interval is unchanged, the same-tick burst is flattened (`entitySmoothPushEnabled`)
+- **Boundary**: only the replication (send) cadence; server entity ticks / pickup / hopper logic untouched; player self-motion is exempt
+- **Config**: `master.entity*` (follows the `master.enabled` master switch; all off = vanilla behavior)
 
 ---
 
-## Chunk caching
+## Chunk cache
 
-### Client chunk cache
+### World save
 
-- **Goal**: Revisiting an area should skip full chunk downloads
-- **How**: The server computes chunkHash before pushing; the client compares against the local cache contentHash; on hit it decompresses and applies locally, skipping the vanilla full download
-- **Config**: `clientCache.enabled` (default `true`)
-- **Details**: The cache is stored on disk as NBT (`HBT1` magic + CompoundTag) under `hassium_cache`; eviction is per-chunk by heat (no whole `.mca` deletion). Section delta, beyond-view rendering and world export all reuse the same cache data (below)
+- **Goal**: avoid re-downloading full chunks when revisiting an area
+- **How**: the client is **fully passive** and only receives official chunk+light packets; comparison happens on the shadow side. The server declares an authoritative content hash on push: a matching local hash means **zero-request local delivery**; mismatch/unknown falls back to unified ShadowPull (UNCHANGED reuse / DELTA only changed sections / FULL when missing)
+- **Config**: `chunk.enabled` (default `true`)
+- **Details**: visited chunks are saved by the shadow side under `hassium_cache/<serverId>/world`; section delta, world export, and heat eviction all reuse the same cache (below)
+
+---
+
+### Heat eviction
+
+- **Goal**: keep cache size under the configured cap
+- **How**: region files accumulate access heat; over-capacity colder regions are deleted whole-file first
+- **Config**: `chunk.maxSizeMb` (default `4096`), `chunk.hotScoreThreshold`, `chunk.cleanupIntervalTicks`
 
 ---
 
 ### Section delta
 
-- **Goal**: Avoid full re-fetch when the cache is stale (MISMATCH)
-- **How**: The client sends `SectionHashRequest` against its sectionHashes; the server responds with `SectionDeltaS2C` listing only the changed sections; the client merges into its cache NBT, then writes to disk; on failure or timeout it falls back to a full fetch
-- **Config**: `clientCache.sectionDeltaEnabled` (default `true`; also requires `clientCache.enabled`)
+- **Goal**: avoid whole-chunk retransmits when the local baseline is stale
+- **How**: the shadow side reports section hashes and plane syndromes; the server sends changed blocks only (`BLOCKS`) for sparse edits, whole sections (`FULL`) when cheaper, whole chunk when changed sections ≥75%. Failures/timeouts fall back to full chunks
+- **Config**: `chunk.sectionDeltaEnabled` (default `true`; requires `chunk.enabled`)
 
-| Comparison | Section delta off | On (default) |
+| Compare result | Delta off | Delta on (default) |
 | --- | --- | --- |
-| HIT | Cache queue | Cache queue |
-| MISS | Full fetch | Full fetch |
-| MISMATCH | Full fetch | `SectionHashRequest` → NBT merge (falls back to full on failure) |
-
----
-
-### Beyond-view render
-
-- **Goal**: When the client RD exceeds the server view distance (multiplayer), fill the outer ring from the local cache — **render only, not simulated**
-- **How**: The client slider is unclamped from the serverVD limit; cached chunks are applied with a renderOnly marker; the client never asks the server for chunks/BE beyond the server side; when a real chunk arrives it overrides the renderOnly stub
-- **Config**: `clientCache.viewDistanceExtensionEnabled` (default `true`), `clientCache.maxRenderDistance` (default `32`, range 2–64), `clientCache.ovdUnloadDelaySecs` (default `5`)
-- **Limits**: Incompatible with Bobby; disabled in singleplayer; with RD > 32 the fog distance also widens and may show artifacts (Fog Mixin not implemented)
-- **Deep dive**: [Beyond-View-Render](Beyond-View-Render-en)
+| Authority hash hit | Local delivery (zero-request) | Local delivery (zero-request) |
+| UNCHANGED | Materialize locally | Materialize locally |
+| No baseline / FULL | Full fetch | Full fetch |
+| DELTA (stale baseline) | Full fetch | Changed blocks / whole section (fallback to full) |
 
 ---
 
 ### World export
 
-- **Goal**: Export the local cache to a vanilla Anvil singleplayer world
+- **Goal**: copy the local cache into a standalone save directory
 - **Command**: `/hassiumc export [<serverIp>] [seed]`
-- **Deep dive**: [World-Export](World-Export-en)
+- **Details**: [World-Export](World-Export-en)
+
+---
+
+### Local generation
+
+- **Goal**: unexplored terrain is generated locally instead of transferred chunk by chunk
+- **How**: with both sides on the same version and the gate open, the server ships the world seed; the client triggers vanilla worldgen locally, then results are authority-checked before delivery. Failures/mismatches fall back to full requests
+- **Config**: `chunk.seedGenEnabled` (default `false`, both sides same version)
+- **Risk**: **server enablement sends the world seed to clients — equivalent to leaking the server seed** (seed maps / exported saves can exploit it)
+
+---
+
+### Beyond-view render
+
+- **Goal**: when client render distance exceeds server view distance, backfill the outer ring from local cache — **render-only, never simulated**
+- **How**: the ring beyond server view distance is filled only from local cache with **no requests to the server**; the client raises its local chunk-cache radius and intercepts Forget
+- **Config**: `chunk.viewDistanceExtensionEnabled` (default `true`; requires `chunk.enabled`), `chunk.maxRenderDistance` (default `16`)
+- **Boundary**: mutually exclusive with Bobby; see [Beyond-View-Render](Beyond-View-Render-en)
 
 ---
 
 ## Lighting optimization
 
+### Unified lighting (on by default)
+
+- **What**: on join, an in-process engine takes over chunk lighting and official chunk-packet packing — the client no longer computes lighting, and the loading phase no longer spends main-thread time on light recomputation. It also owns world saving (cache)
+- **Master switch**: `chunk.enabled` (default `true`); when off, light arrives with packets — vanilla path everywhere
+- **Auto-degrade**: if startup fails, client cache / local generation are disabled with an in-game notice; networking and basic loading are unaffected. Without the server mod, light comes with packets while cache / export still work
+- **World seed**: uses the world seed delivered by the server handshake (when the server mod is installed); it never invents a world
+
 ### Light stripping
 
-- **Goal**: The server saves the bandwidth of light data
-- **How**: The server can build chunk packets with an empty light mask (`network.lightStrip` default `true`, near-zero cost); on first load the empty light data forces a local recompute, which is then written back to the cache
-- **Config**: `network.lightStrip`
+- **Goal**: save the light payload on the wire
+- **How**: the server may send an empty lightMask (`chunk.lightStrip`, default `true` — near-zero cost); **stripping is negotiated at handshake** — only when the client declares the engine available (`chunk.enabled=true`); stripped lighting is computed by the client shadow server and written back to the cache
+- **Config**: `chunk.lightStrip`
 
 ---
 
 ### Light cache
 
-- **Goal**: Avoid recomputing lighting on every load
-- **How**: After the first recompute the light data is written to the cache (`is_light_on=1`); later cache hits apply the stored light directly, skipping the synchronous recompute; a SectionDelta merge forces `is_light_on=0` to avoid false hits
-- **Config**: `clientCache.lightCacheEnabled` (default `true`)
-
----
-
-### Parallel light engine
-
-- **Goal**: Light recomputation no longer blocks the main thread
-- **How**: Recomputation runs on a background thread pool (default 4 threads; virtual-thread mode unbounded); the main thread only captures the 9-column snapshot and submits; completion callbacks are scheduled within the main-thread budget
-- **Config**: `clientCache.parallelLightEngineEnabled` (default `true`), `clientCache.parallelLightEngineThreads` (default `4`)
-- **Metric**: `/hassiumc stats` shows `lighting optimization: xx% (hits N, recompute M)`
+- **Goal**: avoid recomputing lighting on the client
+- **How**: computed lighting is saved with the chunk; later cache hits apply the stored lighting directly; merged section updates are recomputed
+- **Metrics**: `/hassiumc stats` shows lighting cache hit rate and recompute time
 
 ---
 
@@ -142,13 +151,13 @@ Hassium is a single client + server suite that optimizes Minecraft from five dir
 
 | Command | Side | Output |
 | --- | --- | --- |
-| `/hassium stats` | Server | Raw bytes / sent bytes / savings / push stats |
-| `/hassiumc stats` | Client | Received bytes / cache hits / beyond-view / lighting optimization |
+| `/hassium stats` | Server | Sent (vanilla-Zlib equivalent) / savings% / ratio / metadata sent / data requests received / chunk compression |
+| `/hassiumc stats` | Client | Bandwidth compression / chunk cache (full+partial−delta over applied, by bytes; local generation not counted as cache) / chunk loading (new+stale+local) / lighting cache / lighting recompute / traffic savings (actual / no-mod expected) |
 
-See [Commands](Commands-en) for the full reference.
+Full reference: [Commands](Commands-en).
 
 ---
 
-> **Compatibility**: Clients without the mod can connect by default (`compat.requireClientMod = false`) and still get server-side compression; cache, negotiated compression and other advanced features need the mod on both sides. See the matrix in [Compatibility](Compatibility-en).
+> **Compatibility**: vanilla clients can join by default (`compat.requireClientMod = false`) and only get server-side compression; caching and negotiated compression need the mod on both sides. See [Compatibility](Compatibility-en).
 
 [← Commands](Commands-en) · [Home](Home-en) · [→ Beyond-View-Render](Beyond-View-Render-en)

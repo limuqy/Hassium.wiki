@@ -4,7 +4,7 @@
   <img src="https://raw.githubusercontent.com/limuqy/Hassium/master/common/src/main/resources/assets/hassium/logo.png" alt="Hassium Logo" width="200">
 </p>
 
-**Hassium** 是 Minecraft 的高性能优化模组，提供**高效存储、网络优化、区块缓存、超视渲染与光照优化**。覆盖 Minecraft **1.20.1–1.21.11**，支持 **Fabric / Forge / NeoForge**。
+**Hassium** 是 Minecraft 的高性能优化模组，提供**高效压缩、网络优化、区块缓存、本地生成与光照优化**。覆盖 Minecraft **1.20.1–1.21.11**，支持 **Fabric / Forge / NeoForge**。
 
 > 仓库：[github.com/limuqy/Hassium](https://github.com/limuqy/Hassium) · [English](Home-en)
 
@@ -19,18 +19,19 @@
 
 | 分类 | 能力 | 说明 |
 | --- | --- | --- |
-| **高效压缩** | 存储压缩 | 区块 ZSTD 落盘（type 126），存档体积显著减小；仍兼容原版 Region（`.mca`）布局 |
-| | 网络压缩 | 区块与数据包 ZSTD 传输（自定义通道 + 可选全局管道 + 聚合），降低带宽与下载等待 |
-| **网络优化** | 平滑推送 | 服务端恒定速率限速（150 块/s 令牌桶）+ 主线程序列化上限与后台化；进服/扩展视野不卡主线程 |
-| | 主控热切 | TCP 主控断或卡时按候选自动重连；恢复期画面定格（可切无感切换：世界继续运行、恢复后回退）、缓存暖续、隐藏断连界面（默认关） |
-| | 加权分流 | 多 UDP/KCP 线路按 weight 分担区块下载，控制面留原版 TCP（默认关） |
-| **区块缓存** | 客户端缓存 | 曾加载过的区块写入本地；再次进入同一区域时用 contentHash 比对命中，少传全量包 |
-| | 分段增量 | 缓存过期（MISMATCH）时仅拉取变更分段（`sectionDelta`）本地合并，避免整块重传 |
-| | **超视渲染** | 多人服客户端 RD 大于服务端视距时，用本地缓存回填视距外地形（仅渲染、不向服索要视距外区块）；与 Bobby 互斥 |
-| | 世界导出 | `/hassiumc export` 将本地缓存导出为可进单机的原版 Anvil 世界 |
-| **光照优化** | 光照剥离 | 服务端可不传光照数据，由客户端本地重算，进一步省流量 |
-| | 光照缓存 | 首次加载重算后缓存光照数据，后续缓存命中直接应用，跳过同步重算 |
-| | 并行光照 | 光照重算在后台线程池并行执行，主线程只提交快照（默认开启） |
+| **高效压缩** | 存储压缩 | 世界区块 ZSTD 落盘，存档体积显著减小；仍兼容原版 Region（`.mca`）布局 |
+| | 通道压缩 | 传输通道压缩，降低带宽与下载等待；不触碰原版压缩层，无跨 mod 冲突面 |
+| **网络优化** | 平滑推送 | 区块按每 tick 上限限速下发，编码与压缩后台化；进服与扩展视野不卡主线程 |
+| | 实体优化 | 按距离分档降频、热点密度降频、包量反压、错峰发送；只改下发节拍，原版客户端可直接连 |
+| **区块缓存** | 世界保存 | 进服区块自动落盘本地缓存，断连保存、重连复用，少传全量区块 |
+| | 分段增量 | 缓存过期时只补变更方块或整段，避免整块重传 |
+| | 本地生成 | 双端同版本时，大片未探索地形由本地生成，节省带宽；**服务端开启会向客户端下发世界种子** |
+| | 超视渲染 | 客户端渲染距离大于服务端视距时，用本地已有地形回填视距外环带；**仅渲染，不向服务端请求**；与 Bobby 互斥 |
+| | 热度淘汰 | 缓存超容量时按 region 热度自动清理旧区块 |
+| | 世界导出 | `/hassiumc export` 将本地缓存导出为独立存档目录 |
+| **光照优化** | 统一算光 | 客户端进程内统一计算区块光照并打包回传，加载阶段主线程不再被算光占用；启动失败自动降级 |
+| | 光照剥离 | 服务端可剥离光照数据省流量，由客户端统一计算后写回 |
+| | 光照缓存 | 算好的光照随区块一体落盘，重连复用，跳过重算 |
 | **实用工具** | 流量监控 | `/hassium stats`（服务端）、`/hassiumc stats`（客户端）查看压缩与缓存效果 |
 
 功能详情见 [Features](Features)。
@@ -56,11 +57,11 @@
 | [Configuration](Configuration) | 完整配置项表与 GUI 路径 |
 | [Commands](Commands) | `/hassium` 与 `/hassiumc` 命令参考 |
 | [Features](Features) | 功能特性详解 |
-| [Beyond-View-Render](Beyond-View-Render) | 超视渲染详解 |
+| [Beyond-View-Render](Beyond-View-Render) | 超视渲染（OVD） |
 | [World-Export](World-Export) | 缓存世界导出 |
 | [Compatibility](Compatibility) | 多 Mod 兼容对照表 |
 | [Support-Matrix](Support-Matrix) | 版本 × 加载器支持矩阵 |
-| [Data-Plane-and-Failover](Data-Plane-and-Failover) | 主控热切与加权分流（服主向） |
+| [Network-Architecture](Network-Architecture) | 网络架构（直连拓扑） |
 | [FAQ](FAQ) | 常见问题 |
 | [Troubleshooting](Troubleshooting) | 排查路径与日志 |
 
@@ -70,15 +71,15 @@
 
 | Minecraft | Fabric | Forge | NeoForge |
 | --- | --- | --- | --- |
-| 1.20.1 | ✅ | ✅ | ✅ |
-| 1.20.2–1.20.5 | ✅ | — | ✅ |
-| 1.20.6 | ✅ | ✅ | ✅ |
+| 1.20.1 | ✅ | ✅ | — |
 | 1.21.1 | ✅ | ✅ | ✅ |
 | 1.21.2 | ✅ | — | ✅ |
 | 1.21.3–1.21.10 | ✅ | ✅ | ✅ |
 | 1.21.11 | ✅ | — | ✅ |
 
-完整九段适配见 [Support-Matrix](Support-Matrix)。
+Forge 支持 1.20.1 / 1.21.1 / 1.21.3–1.21.10（1.21.2 上游无 Forge userdev；1.21.11 起 sunset，用 NeoForge）。**1.20.1 不单独发 NeoForge 文件**：NeoForge 47.x 原生兼容 Forge mod，NeoForge 用户直接使用 Forge 版。
+
+完整七段适配见 [Support-Matrix](Support-Matrix)。
 
 ---
 
